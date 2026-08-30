@@ -1,5 +1,6 @@
 import Leaflet from "leaflet";
 import {maplibreGL} from "@maplibre/maplibre-gl-leaflet";
+import * as MarkerCluster from "leaflet.markercluster";
 import {getTrackColor} from "./utils.js";
 
 const DEFAULT_ZOOM = 13;
@@ -83,6 +84,7 @@ export class TimelineLeafletMap {
         Promise.resolve().then(() => this._setupBaseLayer());
 
         if (this._homeZoneCenter) this._leafletMap.setView(this._homeZoneCenter, DEFAULT_ZOOM);
+        this._leafletMap.createPane("markerClusters");
 
         this._mapLayers = [];
         this._fullDayPaths = [];
@@ -376,7 +378,7 @@ export class TimelineLeafletMap {
     }
 
     _drawCurrentLocationMarkers() {
-        let markerGroup = Leaflet.layerGroup();
+        let markerGroup = new MarkerCluster.MarkerClusterGroup({clusterPane: "markerClusters"});
         if (this._currentLocations.length === 1) {
             markerGroup.addLayer(
                 this._Leaflet.marker(this._currentLocations[0].point, {
