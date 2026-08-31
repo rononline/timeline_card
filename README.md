@@ -197,6 +197,7 @@ Note: The public OSRM server is intended for demo and testing use. For heavy or 
 ## Notes
 
 - The card reads raw GPS history from the tracked entity’s latitude/longitude attributes.
+- Current-location markers that overlap are grouped into a single cluster showing the count. Click it to fan the markers out; click the map to collapse them again.
 - Zone labels are resolved from `zone.*` entities.
 - All timeline processing happens in the browser.
 - [Discussion post](https://community.home-assistant.io/t/location-timeline-card-to-easily-show-location-history/989513) on the Community

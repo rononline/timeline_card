@@ -412,7 +412,21 @@ export class TimelineLeafletMap {
     }
 
     _drawCurrentLocationMarkers() {
-        let markerGroup = new MarkerCluster.MarkerClusterGroup({clusterPane: "markerClusters"});
+        let markerGroup = new MarkerCluster.MarkerClusterGroup({
+            clusterPane: "markerClusters",
+            // Entity icons are 48px, so only group them where they would actually
+            // overlap. The library's default of 80 hides people who are plainly apart
+            // on the map behind a count, which is the opposite of what this card is for.
+            maxClusterRadius: 44,
+            // One click fans the group out, at any zoom. The defaults zoom to the
+            // cluster bounds instead and only spiderfy once max zoom is reached, so a
+            // household sharing one address takes several clicks to pull apart.
+            spiderfyOnEveryZoom: true,
+            spiderfyOnMaxZoom: false,
+            zoomToBoundsOnClick: false,
+            // The convex-hull polygon drawn on hover is noise at this card's size.
+            showCoverageOnHover: false,
+        });
         if (this._currentLocations.length === 1) {
             markerGroup.addLayer(
                 this._Leaflet.marker(this._currentLocations[0].point, {
