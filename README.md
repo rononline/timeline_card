@@ -180,8 +180,8 @@ When `snap_to_road: true` is set, the card sends each move segment's GPS trace t
 - Requests are rate-limited to one per second per the server's usage guidelines.
 - Results are cached in the browser (localStorage) so repeated views of the same day don't trigger new API calls.
 - Raw polylines are shown immediately; each move segment updates progressively as its snapped route arrives.
-- Move distances are recalculated from the snapped route, which is generally more accurate than straight-line haversine estimates.
-- Long move segments with more than 100 GPS points are downsampled before sending to stay within OSRM's coordinate limit.
+- Move segments are downsampled to at most 10 coordinates before sending, which is the coordinate limit the public demo server accepts for map matching.
+- Move distances are recalculated from the snapped route. Over short moves that is usually more accurate than a straight-line haversine estimate. Over long ones it need not be: ten waypoints leave OSRM a lot of freedom in between, so the route it picks — and the distance that comes with it — can differ from the road actually taken.
 
 Example:
 

@@ -119,11 +119,36 @@ class TimelineCard extends HTMLElement {
     }
 
     // noinspection JSUnusedGlobalSymbols
+    connectedCallback() {
+        clearTimeout(this._teardownTimeout);
+        this._teardownTimeout = null;
+        if (!this._config) return;
+        // disconnectedCallback stops the interval, and setConfig is the only other place
+        // that starts one, so without this a moved card never refreshes again.
+        this._setupUpdateInterval();
+        // Only after a teardown; the first map is attached by the render pass.
+        if (this._rendered && !this._mapView) this._attachMapCard();
+    }
+
+    // noinspection JSUnusedGlobalSymbols
     disconnectedCallback() {
         if (this._updateIntervalId) {
             clearInterval(this._updateIntervalId);
             this._updateIntervalId = null;
         }
+
+        // The map holds a WebGL context and a document-level listener, and browsers cap
+        // how many contexts may live at once, so leaving it behind costs one per card
+        // that is ever replaced. Home Assistant also moves cards around the DOM, and a
+        // move arrives here as a disconnect immediately followed by a reconnect — hence
+        // the deferral, so only a card that is really gone gets torn down.
+        clearTimeout(this._teardownTimeout);
+        this._teardownTimeout = setTimeout(() => {
+            this._teardownTimeout = null;
+            if (this.isConnected) return;
+            this._mapView?.destroy();
+            this._mapView = null;
+        }, 0);
     }
 
     _checkConfig() {
