@@ -412,7 +412,23 @@ export class TimelineLeafletMap {
     }
 
     _drawCurrentLocationMarkers() {
-        let markerGroup = new MarkerCluster.MarkerClusterGroup({
+        // Leaflet quietly accepts undefined, null and [] as a position and builds a marker
+        // without one. Inside a cluster group that surfaces much later and far away, as a
+        // TypeError from the bounds recursion that names neither the marker nor the entity,
+        // so drop bad positions here where the entity is still known.
+        const drawable = [];
+        const dropped = [];
+        for (const location of this._currentLocations) {
+            if (isDrawablePoint(location?.point)) drawable.push(location);
+            else if (location) dropped.push(location.name || "unnamed entity");
+        }
+        if (dropped.length) {
+            console.warn(`Timeline card: no usable position for ${dropped.join(", ")} — marker skipped`);
+        }
+        // No markers means no group; an empty cluster group has nothing to contribute.
+        if (!drawable.length) return;
+
+        const markerGroup = new MarkerCluster.MarkerClusterGroup({
             clusterPane: "markerClusters",
             // Entity icons are 48px, so only group them where they would actually
             // overlap. The library's default of 80 hides people who are plainly apart
@@ -427,28 +443,30 @@ export class TimelineLeafletMap {
             // The convex-hull polygon drawn on hover is noise at this card's size.
             showCoverageOnHover: false,
         });
-        if (this._currentLocations.length === 1) {
+
+        if (drawable.length === 1) {
             markerGroup.addLayer(
-                this._Leaflet.marker(this._currentLocations[0].point, {
+                this._Leaflet.marker(drawable[0].point, {
                     icon: createDefaultCurrentLocationIcon(),
                     zIndexOffset: 1000,
                 }),
             );
         } else {
-            this._currentLocations.forEach((location, index) => {
-                if (!location?.point) return;
-                const icon = createEntityIcon(location);
-                const zIndexOffset = location.isActive ? 1500 : 1000;
+            drawable.forEach((location) => {
                 markerGroup.addLayer(
                     this._Leaflet.marker(location.point, {
-                        icon,
-                        zIndexOffset: zIndexOffset,
+                        icon: createEntityIcon(location),
+                        zIndexOffset: location.isActive ? 1500 : 1000,
                     }),
                 );
             });
         }
         this._mapLayers.push(markerGroup);
     }
+}
+
+function isDrawablePoint(point) {
+    return Array.isArray(point) && point.length === 2 && Number.isFinite(point[0]) && Number.isFinite(point[1]);
 }
 
 function createMarkerIcon(options) {
