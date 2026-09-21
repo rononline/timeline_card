@@ -102,6 +102,9 @@ export class TimelineLeafletMap {
         this._rasterAttribution = options.mapAttribution
             || (options.mapTileUrl ? OSM_ATTRIBUTION : CARTO_ATTRIBUTION);
         this._vectorLayer = null;
+        this._fetchTilesToken = options.fetchMapTilesToken;
+        this._tilesToken = undefined;
+        this._tokenInterval = undefined;
         this._destroyed = false;
         this._darkMode = false;
         this._styleRequest = 0;
@@ -141,12 +144,36 @@ export class TimelineLeafletMap {
         this._createRasterLayer();
     }
 
+    async _refreshTilesToken() {
+        try {
+            this._tilesToken = await this._fetchTilesToken();
+        } catch {
+            // Older Home Assistant has no tile proxy.
+        }
+    }
+
+    // HA's tile proxy rejects requests without the token; the worker needs absolute URLs.
+    _transformRequest(url) {
+        const parsed = new URL(url, location.href);
+        if (this._tilesToken && parsed.pathname.startsWith("/api/map_tiles/")) {
+            parsed.searchParams.set("token", this._tilesToken);
+        }
+        return {url: parsed.href};
+    }
+
     async _createVectorLayer() {
         let layer;
         try {
-            const style = await loadMapStyle(VECTOR_STYLES[this._darkMode ? "dark" : "light"]);
+            const [style] = await Promise.all([
+                loadMapStyle(VECTOR_STYLES[this._darkMode ? "dark" : "light"]),
+                this._refreshTilesToken(),
+            ]);
             if (this._destroyed) return false;
-            layer = maplibreGL({style, localIdeographFontFamily: "sans-serif"});
+            layer = maplibreGL({
+                style,
+                localIdeographFontFamily: "sans-serif",
+                transformRequest: (url) => this._transformRequest(url),
+            });
             // Must happen before `addTo`: `onAdd` registers `_transitionEnd` as a DOM
             // listener and captures the function reference as it is then.
             guardDetachedFrames(layer);
@@ -176,12 +203,16 @@ export class TimelineLeafletMap {
             clearTimeout(this._fallbackTimeout);
         });
         document.addEventListener("visibilitychange", this._handleVisibilityChange);
+        // The token rotates every 30 minutes, so it has to be refreshed while the map lives.
+        this._tokenInterval ??= setInterval(() => this._refreshTilesToken(), 20 * 60 * 1000);
         // Tied to the map's own teardown rather than to a caller remembering, the same way
-        // the frontend does it: otherwise the timer revives a map that is already gone, and
+        // the frontend does it: otherwise the timers revive a map that is already gone, and
         // the listener keeps the whole graph — and its WebGL context — alive for the
         // lifetime of the page.
         this._leafletMap.on("unload", () => {
             clearTimeout(this._fallbackTimeout);
+            clearInterval(this._tokenInterval);
+            this._tokenInterval = undefined;
             document.removeEventListener("visibilitychange", this._handleVisibilityChange);
         });
         return true;
@@ -208,6 +239,9 @@ export class TimelineLeafletMap {
     _swapToRaster() {
         const layer = this._vectorLayer;
         this._vectorLayer = null;
+        // Raster tiles come straight from the tile server; only the vector style needs a token.
+        clearInterval(this._tokenInterval);
+        this._tokenInterval = undefined;
         document.removeEventListener("visibilitychange", this._handleVisibilityChange);
         try {
             layer?.remove();
@@ -249,6 +283,7 @@ export class TimelineLeafletMap {
     destroy() {
         this._destroyed = true;
         clearTimeout(this._fallbackTimeout);
+        clearInterval(this._tokenInterval);
         document.removeEventListener("visibilitychange", this._handleVisibilityChange);
         this._vectorLayer = null;
         this._resizeObserver?.disconnect();
@@ -441,7 +476,7 @@ export class TimelineLeafletMap {
             if (!Array.isArray(path.points) || path.points.length < 2) return;
             const latLngs = path.points.map((point) => point.point);
 
-            if ((path.isActive || path.entityIndex === undefined) && !path.animated) {
+            if (path.isActive || path.entityIndex === undefined) {
                 this._mapLayers.push(
                     this._Leaflet.polyline(latLngs, {
                         color: `color-mix(in srgb, black 30%, ${path.color})`,

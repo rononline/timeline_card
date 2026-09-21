@@ -76,6 +76,7 @@ class TimelineCard extends HTMLElement {
         this._mapFitPending = false;
         this._flashTimeoutId = null;
         this._flashRow = null;
+        this._teardownTimeout = null;
         this._resetMapFitMode();
         this._addEventListeners();
     }
@@ -430,6 +431,8 @@ class TimelineCard extends HTMLElement {
             this._mapView = new TimelineLeafletMap(container, this._getHomeZoneCenter(), {
                 mapTileUrl: this._config.map_tile_url,
                 mapAttribution: this._config.map_attribution,
+                fetchMapTilesToken: async () =>
+                    (await this._hass.connection.sendMessagePromise({type: "map_tiles/access_token"})).token,
             });
             this._setDarkMode();
             this._drawMapPaths();
